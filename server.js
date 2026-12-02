@@ -45,6 +45,18 @@ const STUDENT_ACTIONS = {
     game.setHat(p, b.hat);
     return { ok: true };
   },
+  cat: (game, p, b) => {
+    game.setCat(p, b.coat, b.name);
+    return { ok: true };
+  },
+  weapon: (game, p, b) => {
+    game.setWeapon(p, b.weapon);
+    return { ok: true };
+  },
+  drink: (game, p, b) => ({ ok: game.drink(p, b.drink) }),
+  pet: (game, p, b) => ({ ok: game.petCat(p, b.name) }),
+  bonk: (game, p) => ({ ok: game.bonk(p) }),
+  minigame: (game, p, b) => game.minigame(p, b),
   answer: (game, p, b) => ({ ok: true, state: game.submit(p, b).state }),
   // shared desk drafts in pair work (lib/desks.js)
   draft: (game, p, b) => ({ ok: true, v: game.writeDraft(p, b) }),
@@ -246,6 +258,17 @@ export async function start(opts = {}) {
     }
   });
   game.onFx((event) => pushAll('fx', event));
+  // Live ping pong frames go at 20 Hz to players/spectators at the table, and every 4th
+  // frame (5 Hz) to everyone else so the tiny in-room table ball bounces without flooding Wi-Fi.
+  let pongSeq = 0;
+  game.onPong((frame) => {
+    pongSeq += 1;
+    const roomTick = pongSeq % 4 === 0 || frame.status === 'over';
+    for (const c of [...clients]) {
+      const atTable = c.role === 'student' && game.minigames.openKind(c.player.id) === 'pong';
+      if (atTable || roomTick) push(c, 'pong', frame);
+    }
+  });
   // A desk's draft goes to the students at that desk and to the teacher, nobody else.
   game.onDesk((n, data) => {
     const here = new Set(membersAt(game, n).map((p) => p.id));

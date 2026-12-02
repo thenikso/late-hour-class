@@ -9,12 +9,14 @@
 
 import { TILE, SCREEN, FLOOR, TROPHY_SLOTS, zones, LETTERS } from './shared/world.js';
 import { ROOMS, BASE, DOOR, FEET, thingsIn, seatAt } from './shared/rooms.js';
+import { ROOM_CATS, DRINKS, MAX_HEARTS } from './shared/fun.js';
 import {
   drawAvatar,
   drawHat,
   hatRise,
   drawEmote,
   drawCat,
+  drawWeapon,
   drawProp,
   drawBall,
   drawTrophy,
@@ -53,11 +55,16 @@ export class Room {
     this.dpr = 1;
     this.showNames = true;
     this.target = null; // { x, y }: where a tap is sending our avatar
-    this.cat = null; // { x, y, pose }: where the class cat is, once the class has one
+    this.cat = null; // first classroom cat (kept for convenience)
+    this.cats = []; // all visible cats (classroom + adopted) for E · pet
+    this.petPos = new Map(); // owner id -> { x, y, flip }
+    this.pong = null; // latest live pong frame for the tiny in-room table animation
     // short-lived effects
     this.emotes = new Map(); // player id -> { e, t0 }
     this.hops = new Map(); // player id -> start time
-    this.drinks = new Map(); // player id -> start time (sipping coffee in free roam)
+    this.swings = new Map(); // player id -> { t0, weapon }
+    this.shots = []; // { weapon, from, to, splash, t0 }
+    this.drinks = new Map(); // player id -> { t0, drink }
     this.floats = []; // { id, text, color, t0 }
     this.sparks = []; // { x, y, vx, vy, color, t0 }
     this.ball = { x: 0, y: 0, rx: 0, ry: 0 };
@@ -129,12 +136,40 @@ export class Room {
     this.ball.y = y;
   }
 
+  setPong(frame) {
+    this.pong = frame;
+  }
+
   /** An event from the server's fx stream. */
   fx(ev) {
     const t = performance.now();
     if (ev.t === 'emote') this.emotes.set(ev.id, { e: ev.e, t0: t });
     if (ev.t === 'hop' && !still()) this.hops.set(ev.id, t);
-    if (ev.t === 'drink') this.drinks.set(ev.id, t);
+    if (ev.t === 'drink') {
+      this.drinks.set(ev.id, { t0: t, drink: ev.drink || 'coffee' });
+      const def = DRINKS.find((d) => d.id === ev.drink) || DRINKS[0];
+      this.float(ev.id, ev.healed ? `+1 ♥ ${def.name}` : def.name, def.color);
+    }
+    if (ev.t === 'pet') {
+      this.emotes.set(ev.id, { e: 'heart', t0: t });
+      this.float(ev.id, ev.name ? `purr (${ev.name})` : 'purr!', '#ff8ad8');
+      this.sparkle(ev.id, 6);
+    }
+    if (ev.t === 'bonk') {
+      if (ev.by) this.swings.set(ev.by, { t0: t, weapon: ev.weapon || 'pillow' });
+      if (!still()) this.hops.set(ev.id, t);
+      this.sparkle(ev.id, ev.ko ? 16 : 8);
+      const word = ev.ko ? 'KO!' : ev.weapon === 'mallet' ? 'BOING!' : ev.weapon === 'balloon' ? 'SPLASH!' : 'bonk!';
+      this.float(ev.id, word, ev.ko ? '#ff5d5d' : GOLD);
+    }
+    if (ev.t === 'shot') {
+      if (ev.by) this.swings.set(ev.by, { t0: t, weapon: ev.weapon || 'plane' });
+      if (!still()) this.shots.push({ weapon: ev.weapon, from: ev.from, to: ev.to, splash: ev.splash || 0, t0: t });
+    }
+    if (ev.t === 'respawn') {
+      this.sparkle(ev.id, 14);
+      this.float(ev.id, 'back!', '#5ee08a');
+    }
     if (ev.t === 'handin') this.sparkle(ev.id);
   }
 
@@ -226,13 +261,22 @@ export class Room {
     const standing = [
       ...thingsIn(this.roomId, this.unlocked)
         .filter((thing) => !thing.def.flat)
-        .map((thing) => ({ baseline: thing.baseline, draw: () => drawThing(g, thing) })),
+        .map((thing) => ({
+          baseline: thing.baseline,
+          draw: () => {
+            drawThing(g, thing);
+            if (thing.kind === 'pingpong') this.drawMiniPong(thing);
+            if (this.roomId === BASE && thing.kind === 'sofa' && thing.x < 12) this.drawMiniChess(thing, t);
+            if (this.roomId === BASE && thing.kind === 'sofa' && thing.x > 18) this.drawMiniConnect4(thing, t);
+          },
+        })),
       ...players.map((p) => ({ baseline: p.ry + FEET.y, draw: () => this.drawPlayer(p, t) })),
-      ...this.floorRewards(t),
+      ...this.floorRewards(t, players),
     ];
     standing.sort((a, b) => a.baseline - b.baseline);
     for (const item of standing) item.draw();
 
+    this.drawShots(t);
     this.drawSparks(t);
     this.drawEmotes(t, players);
 
@@ -240,6 +284,7 @@ export class Room {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (zoneQ) this.drawZoneLabels(zoneQ);
     if (lineQ) this.drawLineLabels(lineQ);
+    if (this.roomId === BASE && this.state?.mode === 'free') this.drawStationLabels();
     if (this.showNames) this.drawNames(players);
     this.drawFloats(t);
   }
@@ -259,10 +304,14 @@ export class Room {
     if (hopStart && hop >= 1) this.hops.delete(id);
     const up = hop < 1 ? Math.round(Math.sin(Math.PI * hop) * 7) : 0;
 
-    // Coffee sip in free roam (cancels as soon as the avatar walks or sits).
-    const drinkStart = this.drinks.get(id);
+    // Coffee / beverage sip in free roam (cancels as soon as the avatar walks or sits).
+    const drinkEv = this.drinks.get(id);
+    const drinkStart = drinkEv?.t0 || 0;
     const drinking = !!drinkStart && !p.moving && !p.sitting && t - drinkStart < DRINK_MS;
     if (drinkStart && !drinking) this.drinks.delete(id);
+
+    const serverNow = Date.now() + this.skew;
+    const ko = this.state?.mode === 'free' && !!p.meta.koUntil && p.meta.koUntil > serverNow;
 
     if (id === this.state?.spotlight?.pid) this.drawSpotlight(fx, fy);
     const mates = this.state?.me?.partners || [];
@@ -277,6 +326,7 @@ export class Room {
 
     let head;
     const ay = p.sitting ? fy + 4 : fy - up;
+    if (ko) g.globalAlpha = 0.55;
     if (p.sitting) {
       head = drawAvatar(g, p.meta.avatar, 'sit', 'up', 0, fx, ay);
     } else {
@@ -288,8 +338,39 @@ export class Room {
       head = drawAvatar(g, p.meta.avatar, pose, p.dir || 'down', frame, fx, ay);
     }
     if (p.meta.hat && head) drawHat(g, p.meta.hat, head, fx, ay);
+    g.globalAlpha = 1;
+
+    // Held break-time toy weapon in free roam in the classroom (hidden when seated, KO'd, or during class).
+    if (this.state?.mode === 'free' && this.roomId === BASE && !p.sitting && !ko && p.meta.weapon) {
+      const sw = this.swings.get(id);
+      const swAge = sw ? t - sw.t0 : 999;
+      if (sw && swAge > 240) this.swings.delete(id);
+      const jab = swAge < 240 ? Math.sin((Math.PI * swAge) / 240) * 5 : 0;
+      const flip = p.dir === 'left';
+      const ox = flip ? -7 - jab : 7 + jab;
+      const oy = -7 - (swAge < 240 ? 2 : 0);
+      drawWeapon(g, p.meta.weapon, fx + ox, ay + oy, flip);
+    }
+
     // Where labels start: above the head, and above the hat if there is one.
     p.labelY = fy - (p.sitting ? 17 : 25) - hatRise(p.meta.hat);
+
+    // Spinning pixel stars while dizzy/respawning, or small hearts when damaged in free roam.
+    if (ko) {
+      for (let i = 0; i < 3; i++) {
+        const a = (still() ? 0 : t / 220) + (i * Math.PI * 2) / 3;
+        g.fillStyle = GOLD;
+        g.fillRect(Math.round(fx + Math.cos(a) * 6), Math.round(p.labelY + 2 + Math.sin(a) * 2), 2, 2);
+      }
+    } else if (this.state?.mode === 'free' && p.meta.hearts !== undefined && p.meta.hearts < MAX_HEARTS) {
+      for (let i = 0; i < MAX_HEARTS; i++) {
+        const hx = Math.round(fx - 6 + i * 5);
+        const hy = Math.round(p.labelY + 1);
+        g.fillStyle = i < p.meta.hearts ? '#ff5d5d' : 'rgba(27,18,48,0.75)';
+        g.fillRect(hx, hy, 3, 2);
+        g.fillRect(hx + 1, hy + 2, 1, 1);
+      }
+    }
 
     if (id === this.selfId) {
       // A small bobbing arrow: "this one is you".
@@ -422,15 +503,187 @@ export class Room {
     }
   }
 
-  /** Class rewards that move about on the floor: the ball and the cat. Sorted in with everything else. */
-  floorRewards(t) {
+  /** Tiny pixel chessboard on a little table at the left lounge sofa. */
+  drawMiniChess(thing, t) {
+    const g = this.g;
+    const mg = this.state?.minigames?.chess;
+    const waiting = this.state?.mode === 'free' && mg?.status === 'waiting';
+    const x = Math.round(thing.x * TILE + 12);
+    const y = Math.round(thing.y * TILE - 3);
+    // Wooden table frame
+    g.fillStyle = waiting && !still() && Math.floor(t / 350) % 2 ? GOLD : '#1b1230';
+    g.fillRect(x - 1, y - 1, 24, 14);
+    g.fillStyle = '#8a5a2b';
+    g.fillRect(x, y, 22, 12);
+    // 8x8 perspective-foreshortened pixel chessboard (2x1 px squares)
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        g.fillStyle = (r + c) % 2 === 0 ? '#eee2ff' : '#4a387a';
+        g.fillRect(x + 3 + c * 2, y + 2 + r, 2, 1);
+      }
+    }
+    // Tiny dark & gold chess piece silhouettes on the back/front ranks
+    for (let c = 0; c < 8; c += 2) {
+      g.fillStyle = '#1b1230';
+      g.fillRect(x + 3 + c * 2, y + 1, 1, 2);
+      g.fillStyle = '#ffcf4a';
+      g.fillRect(x + 4 + c * 2, y + 8, 1, 2);
+    }
+  }
+
+  /** Iconic upright blue Connect Four rack at the right lounge sofa (live discs when playing!). */
+  drawMiniConnect4(thing, t) {
+    const g = this.g;
+    const mg = this.state?.minigames?.connect4;
+    const waiting = this.state?.mode === 'free' && mg?.status === 'waiting';
+    const x = Math.round(thing.x * TILE + 13);
+    const y = Math.round(thing.y * TILE - 6);
+    // Legs + outer outline
+    g.fillStyle = waiting && !still() && Math.floor(t / 350) % 2 ? GOLD : '#1b1230';
+    g.fillRect(x - 1, y - 1, 22, 16);
+    g.fillRect(x - 2, y + 13, 4, 3);
+    g.fillRect(x + 18, y + 13, 4, 3);
+    // Bright royal blue Connect Four frame
+    g.fillStyle = '#3660d8';
+    g.fillRect(x, y, 20, 14);
+    g.fillStyle = '#4f7cf0';
+    g.fillRect(x, y, 20, 1);
+    // 7x6 slots: show live board if playing, else a classic sample red/gold pattern
+    const sample = [
+      [null, null, null, null, null, null, null],
+      [null, null, null, 'y', null, null, null],
+      [null, null, 'r', 'y', null, null, null],
+      [null, 'r', 'y', 'r', 'y', null, null],
+      [null, 'y', 'r', 'y', 'r', null, null],
+      ['r', 'r', 'y', 'r', 'y', 'y', null],
+    ];
+    const grid = mg?.grid || sample;
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 7; c++) {
+        const v = grid[r]?.[c];
+        g.fillStyle = v === 'r' ? '#ff5d5d' : v === 'y' ? '#ffcf4a' : '#120d22';
+        g.fillRect(x + 2 + c * 2 + (c > 3 ? 1 : 0), y + 1 + r * 2, 1, 1);
+      }
+    }
+  }
+
+  /** Animated paper airplanes and water balloons in flight during free roam. */
+  drawShots(t) {
+    const g = this.g;
+    this.shots = this.shots.filter((s) => t - s.t0 < 480);
+    for (const s of this.shots) {
+      const age = t - s.t0;
+      const fly = Math.min(1, age / 260);
+      const sx = (s.from[0] + (s.to[0] - s.from[0]) * fly + FEET.x) * TILE;
+      const sy = (s.from[1] + (s.to[1] - s.from[1]) * fly + FEET.y - 0.5) * TILE;
+      if (fly < 1) {
+        const arc = s.weapon === 'balloon' ? Math.sin(Math.PI * fly) * 10 : 0;
+        drawWeapon(g, s.weapon, sx, sy - arc, s.to[0] < s.from[0]);
+      } else if (s.splash) {
+        const k = (age - 260) / 220;
+        const rad = s.splash * TILE * (0.35 + k * 0.65);
+        g.strokeStyle = '#5ee08a';
+        g.globalAlpha = Math.max(0, 1 - k);
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.ellipse((s.to[0] + FEET.x) * TILE, (s.to[1] + FEET.y - 0.1) * TILE, rad, rad * 0.45, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
+    }
+  }
+
+  /** Crisp labels over break-corner stations in free roam so everyone spots them immediately. */
+  drawStationLabels() {
+    const g = this.g;
+    const s = this.scale;
+    const mg = this.state?.minigames || {};
+    const size = Math.max(9, Math.round(3.6 * s));
+    g.font = `bold ${size}px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'bottom';
+
+    const items = [
+      { x: 1.8, y: 16.45, text: 'DRINKS', color: '#4cb3ff' },
+      {
+        x: 7.5,
+        y: 16.35,
+        text: mg.chess?.status === 'waiting' ? 'CHESS · join!' : mg.chess?.status === 'live' ? 'CHESS · live' : 'CHESS',
+        color: mg.chess?.status === 'waiting' ? '#5ee08a' : GOLD,
+      },
+      {
+        x: 16,
+        y: 15.65,
+        text:
+          mg.pong?.status === 'live'
+            ? `PING PONG ${mg.pong.score.left}-${mg.pong.score.right}`
+            : mg.pong?.status === 'bot'
+              ? 'PING PONG · join!'
+              : 'PING PONG',
+        color: mg.pong?.status === 'bot' ? '#5ee08a' : GOLD,
+      },
+      {
+        x: 24.5,
+        y: 16.35,
+        text: mg.connect4?.status === 'waiting' ? 'CONNECT 4 · join!' : mg.connect4?.status === 'live' ? 'CONNECT 4 · live' : 'CONNECT 4',
+        color: mg.connect4?.status === 'waiting' ? '#5ee08a' : GOLD,
+      },
+    ];
+    if (this.has('games')) {
+      items.push({ x: 11, y: 15.75, text: 'ARCADE', color: '#ff8ad8' });
+    }
+
+    for (const it of items) {
+      const px = it.x * TILE * s;
+      const py = it.y * TILE * s;
+      const w = g.measureText(it.text).width + 8;
+      g.fillStyle = 'rgba(11,7,22,0.82)';
+      g.fillRect(px - w / 2, py - size - 3, w, size + 5);
+      g.strokeStyle = 'rgba(255,207,74,0.45)';
+      g.lineWidth = 1;
+      g.strokeRect(px - w / 2 + 0.5, py - size - 2.5, w - 1, size + 4);
+      g.fillStyle = it.color;
+      g.fillText(it.text, px, py);
+    }
+  }
+
+  /** Tiny bouncing ping pong ball on the in-room table while a rally is live. */
+  drawMiniPong(thing) {
+    const pg = this.pong;
+    if (!pg || (pg.status !== 'live' && pg.status !== 'bot')) return;
+    if (this.state?.mode !== 'free' || this.roomId !== BASE) return;
+    const g = this.g;
+    const tx = thing.x * TILE + 6;
+    const ty = thing.y * TILE + 8;
+    const tw = 36;
+    const th = 15;
+    g.fillStyle = GOLD;
+    g.fillRect(Math.round(tx + 1), Math.round(ty + pg.paddles.left * th - 2), 2, 4);
+    g.fillStyle = '#4cb3ff';
+    g.fillRect(Math.round(tx + tw - 3), Math.round(ty + pg.paddles.right * th - 2), 2, 4);
+    g.fillStyle = PAPER;
+    g.fillRect(Math.round(tx + pg.ball[0] * tw - 1), Math.round(ty + pg.ball[1] * th - 1), 2, 2);
+  }
+
+  /** Class rewards and pets on the floor: the ball, classroom cats and adopted cats. */
+  floorRewards(t, players = []) {
     const g = this.g;
     const out = [];
     const mode = this.state?.mode;
+    const calm = mode === 'present' || mode === 'seating' || still();
     const shadow = (x, y, w) => {
       g.fillStyle = 'rgba(0,0,0,0.3)';
       g.fillRect(x - w / 2, y - 1, w, 2);
     };
+    const drawZzz = (x, y) => {
+      if (still()) return;
+      g.fillStyle = PAPER;
+      const z = Math.floor(t / 600) % 3;
+      g.fillRect(x + 6 + z, y - 16 - z * 3, 2, 1);
+      g.fillRect(x + 7 + z, y - 15 - z * 3, 1, 1);
+      g.fillRect(x + 6 + z, y - 14 - z * 3, 2, 1);
+    };
+
     if (this.has('games')) {
       // The ball rolls only in free roam; otherwise it waits by the arcade machine.
       const b = this.ball;
@@ -448,24 +701,72 @@ export class Room {
         },
       });
     }
-    if (this.has('cat')) {
-      const cat = catAt(Date.now() + this.skew, mode === 'present' || mode === 'seating' || still(), this.unlocked);
-      this.cat = cat; // where it is now, for the student page (press E to pet it)
-      const x = (cat.x + FEET.x) * TILE;
-      const y = (cat.y + FEET.y) * TILE;
+
+    // Classroom cats: Mochi is always here; higher class levels bring more friends.
+    this.cats = [];
+    this.cat = null;
+    if (this.roomId === BASE) {
+      const serverNow = Date.now() + this.skew;
+      for (const rc of ROOM_CATS) {
+        if (rc.reward && !this.has(rc.reward)) continue;
+        const cat = catAt(serverNow, calm, this.unlocked, rc.seed);
+        const entry = { id: rc.id, name: rc.name, coat: rc.coat, ...cat };
+        this.cats.push(entry);
+        if (!this.cat) this.cat = entry;
+        const x = (cat.x + FEET.x) * TILE;
+        const y = (cat.y + FEET.y) * TILE;
+        out.push({
+          baseline: cat.y + FEET.y,
+          draw: () => {
+            shadow(x, y, 10);
+            drawCat(g, cat.pose, x, y, cat.flip, rc.coat);
+            if (cat.pose === 'sleep') drawZzz(x, y);
+          },
+        });
+      }
+    }
+
+    // Adopted personal cats follow their owners smoothly and nap beside them during explanations.
+    const activeOwners = new Set();
+    for (const p of players) {
+      if (!p.meta.cat) continue;
+      const pid = p.meta.id;
+      activeOwners.add(pid);
+      const off = { up: [0, 0.72], down: [0, -0.68], left: [0.75, 0.1], right: [-0.75, 0.1] }[p.dir] || [0.7, 0.1];
+      const tx = Math.max(FLOOR.x, Math.min(FLOOR.x + FLOOR.w - 1, p.rx + (p.sitting ? 0.65 : off[0])));
+      const ty = Math.max(FLOOR.y, Math.min(FLOOR.y + FLOOR.h - 1, p.ry + (p.sitting ? 0.15 : off[1])));
+      let pos = this.petPos.get(pid);
+      if (!pos || Math.hypot(tx - pos.x, ty - pos.y) > 5) {
+        pos = { x: tx, y: ty, flip: false };
+        this.petPos.set(pid, pos);
+      } else {
+        const dx = tx - pos.x;
+        const dy = ty - pos.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.08) {
+          pos.x += dx * 0.12;
+          pos.y += dy * 0.12;
+          if (Math.abs(dx) > 0.02) pos.flip = dx < 0;
+        }
+      }
+      const moving = !calm && !p.sitting && Math.hypot(tx - pos.x, ty - pos.y) > 0.14;
+      const pose = calm || p.sitting ? 'sleep' : moving ? (Math.floor(t / 180) % 2 ? 'walk' : 'stand') : 'sit';
+      this.cats.push({ id: `pet-${pid}`, name: p.meta.cat.name, coat: p.meta.cat.coat, x: pos.x, y: pos.y, owner: p.meta.name });
+      const x = (pos.x + FEET.x) * TILE;
+      const y = (pos.y + FEET.y) * TILE;
+      const coat = p.meta.cat.coat;
+      const flip = pos.flip;
       out.push({
-        baseline: cat.y + FEET.y,
+        baseline: pos.y + FEET.y,
         draw: () => {
-          shadow(x, y, 10);
-          drawCat(g, cat.pose, x, y, cat.flip);
-          if (cat.pose !== 'sleep' || still()) return;
-          g.fillStyle = PAPER; // a little "z" drifting up
-          const z = Math.floor(t / 600) % 3;
-          g.fillRect(x + 6 + z, y - 16 - z * 3, 2, 1);
-          g.fillRect(x + 7 + z, y - 15 - z * 3, 1, 1);
-          g.fillRect(x + 6 + z, y - 14 - z * 3, 2, 1);
+          shadow(x, y, 9);
+          drawCat(g, pose, x, y, flip, coat);
+          if (pose === 'sleep') drawZzz(x, y);
         },
       });
+    }
+    for (const pid of this.petPos.keys()) {
+      if (!activeOwners.has(pid)) this.petPos.delete(pid);
     }
     return out;
   }
