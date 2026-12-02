@@ -5,12 +5,13 @@
 import { $, h, store, post, connect, screenFrame, placeFrame, countTo, bump, sound, toast, celebrate, classBar } from './common.js';
 import { Room, ROOM_SIZE } from './room.js';
 import { AVATARS, avatarCanvas, iconCanvas } from './sprites.js';
-import { EMOTES } from './shared/fun.js';
+import { EMOTES, MAX_HEARTS, WEAPONS } from './shared/fun.js';
 import { trophiesNear } from './shared/world.js';
 import { ROOMS, BASE, DOOR, walk } from './shared/rooms.js';
 import { findPath } from './shared/path.js';
 import { createSheet } from './student-sheet.js';
 import { createPanels } from './student-panels.js';
+import { createMinigames } from './minigames.js';
 
 const MODE_TEXT = {
   free: 'Free roam',
@@ -36,6 +37,7 @@ const frame = screenFrame($('#screen'), $('#screen-card'));
 const send = (action, body = {}) => post(`/api/${action}`, { token, ...body });
 
 const panels = createPanels({ send });
+const minigames = createMinigames({ send, room });
 const sheet = createSheet({ send, room, layout, panels });
 
 // ---- join -------------------------------------------------------------------------
@@ -97,6 +99,10 @@ function start() {
       onPos: (list) => room.setPositions(list),
       onBall: ([x, y]) => room.setBall(x, y),
       onDesk: (d) => sheet.deskText(d),
+      onPong: (f) => {
+        room.setPong(f);
+        minigames.pongFrame(f);
+      },
       onFx,
       onGone(why) {
         store.del('lhc-token');
@@ -120,6 +126,11 @@ function onFx(ev) {
   const mine = ev.id === state?.me.id;
   if (ev.t === 'handin' && mine) sound.tune('handin');
   if (ev.t === 'emote' && mine) sound.tune('emote');
+  if (ev.t === 'drink' && mine) sound.tune('drink');
+  if (ev.t === 'pet' && mine) sound.tune('purr');
+  if (ev.t === 'bonk' && (mine || ev.by === state?.me.id)) sound.tune(ev.ko ? 'ko' : 'bonk');
+  if (ev.t === 'shot' && ev.by === state?.me.id) sound.blip(10, 'triangle');
+  if (ev.t === 'respawn' && mine) sound.tune('respawn');
   if (ev.t === 'level') {
     toast(`Class level ${ev.level}! ${ev.text}.`, { ms: 7000 });
     celebrate();
@@ -140,11 +151,12 @@ const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeEle
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    minigames.leave();
     panels.closeAll();
     $('#result').hidden = true;
     return;
   }
-  if (typing()) return;
+  if (typing() || minigames.isOpen()) return;
   const k = e.key.toLowerCase();
   if (WALK_KEYS.includes(k)) {
     keys.add(k);
@@ -154,6 +166,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !state) return;
   if (k >= '1' && k <= String(EMOTES.length)) sendEmote(EMOTES[Number(k) - 1].id);
   if (k === 'e') withinReach()?.use();
+  if (k === 'f' && state.mode === 'free' && state.room === BASE) send('bonk').catch(() => {});
+  if (e.key === '?') panels.openHelp();
   if (k === ' ' && document.activeElement?.tagName !== 'BUTTON') {
     e.preventDefault();
     sendEmote('hop');
@@ -203,8 +217,12 @@ function walkTo(spot) {
 }
 
 $('#room').addEventListener('pointerdown', (e) => {
-  if (state && state.mode !== 'present') walkTo(room.spotAt(e.clientX, e.clientY));
+  if (state && state.mode !== 'present' && !minigames.isOpen() && !isKoNow()) {
+    walkTo(room.spotAt(e.clientX, e.clientY));
+  }
 });
+
+const isKoNow = () => state?.mode === 'free' && !!state.me?.koUntil && state.me.koUntil > Date.now() + room.skew;
 
 // ---- E: use what is next to you ----------------------------------------------------------
 // A free chair (sit down), a trophy on the sill (read it), the open door (go through),
@@ -225,8 +243,33 @@ function sitOn(seat) {
 
 /** What E would do right now: { label, use }, or null when nothing is within reach. */
 function withinReach() {
-  if (!state || state.mode === 'present') return null;
+  if (!state || state.mode === 'present' || minigames.isOpen() || isKoNow()) return null;
   if (state.door && near(DOOR, 5)) return { label: 'go through the door', use: () => walkTo(DOOR) };
+
+  if (state.room === BASE && state.mode === 'free') {
+    const mg = state.minigames || {};
+    if (near(ROOMS[BASE].pongSpot, 2.2)) {
+      const verb = mg.pong?.status === 'live' ? 'watch ping pong' : mg.pong?.status === 'bot' ? 'join ping pong (1v1)' : 'play ping pong';
+      return { label: verb, use: () => minigames.open('pong') };
+    }
+    if (near(ROOMS[BASE].chessSpot, 1.65)) {
+      const verb = mg.chess?.status === 'live' ? 'watch chess' : mg.chess?.status === 'waiting' ? 'join chess' : 'play chess';
+      return { label: verb, use: () => minigames.open('chess') };
+    }
+    if (near(ROOMS[BASE].connect4Spot, 1.65)) {
+      const verb = mg.connect4?.status === 'live' ? 'watch Connect Four' : mg.connect4?.status === 'waiting' ? 'join Connect Four' : 'play Connect Four';
+      return { label: verb, use: () => minigames.open('connect4') };
+    }
+    if (room.has('games') && near(ROOMS[BASE].arcadeSpot, 1.35)) {
+      return { label: 'play Arcade Snake', use: () => minigames.open('arcade') };
+    }
+    if (near(ROOMS[BASE].coffeeSpot, 1.4)) {
+      return { label: 'grab a hot drink', use: () => panels.openDrinks('coffee') };
+    }
+    if (near(ROOMS[BASE].coolerSpot, 1.4)) {
+      return { label: 'grab a cold drink', use: () => panels.openDrinks('cooler') };
+    }
+  }
 
   const seats = ROOMS[state.room].seats;
   const sitting = seats.some((seat) => seat.x === me.x && seat.y === me.y);
@@ -241,14 +284,34 @@ function withinReach() {
     return { label, use: () => panels.openTrophies(hits) };
   }
 
-  if (state.room === BASE && state.mode === 'free' && near(ROOMS[BASE].coffeeSpot, 1.8)) {
-    return { label: 'grab coffee', use: () => sendEmote('drink') };
-  }
-
-  if (room.has('cat') && room.cat && near(room.cat, 1.5)) {
-    return { label: 'pet the cat', use: () => sendEmote('heart') };
+  const pet = (room.cats || [])
+    .filter((c) => near(c, 1.5))
+    .sort((a, b) => Math.hypot(me.x - a.x, me.y - a.y) - Math.hypot(me.x - b.x, me.y - b.y))[0];
+  if (pet) {
+    return { label: `pet ${pet.name}`, use: () => send('pet', { name: pet.name }).catch(() => {}) };
   }
   return null;
+}
+
+/** Current equipped toy weapon definition. */
+const myWeapon = () => WEAPONS.find((w) => w.id === state?.me?.weapon) || WEAPONS[0];
+
+/** Closest classmate within melee weapon range in free roam, or null. */
+function nearbyBonkTarget(reach) {
+  if (!state || state.mode !== 'free' || minigames.isOpen() || isKoNow()) return null;
+  const serverNow = Date.now() + room.skew;
+  let best = null;
+  let bestD = reach;
+  for (const p of room.players.values()) {
+    if (p.meta.id === state.me.id || !p.online || p.meta.gone || p.meta.playing) continue;
+    if (p.meta.koUntil && p.meta.koUntil > serverNow) continue;
+    const d = Math.hypot(p.x - me.x, p.y - me.y);
+    if (d <= bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
 }
 
 function updateHint() {
@@ -257,8 +320,23 @@ function updateHint() {
   const hint = $('#hint');
   if (hint.textContent !== text) hint.textContent = text;
   hint.hidden = !text;
+
+  let bText = '';
+  if (state?.mode === 'free' && state.room === BASE && !minigames.isOpen() && !isKoNow()) {
+    const w = myWeapon();
+    if (w.kind === 'melee') {
+      const target = nearbyBonkTarget(w.reach);
+      if (target) bText = `F · ${w.verb} ${target.meta.name} (${w.name})`;
+    } else {
+      bText = `F · ${w.verb} ${w.name}`;
+    }
+  }
+  const boop = $('#boop-hint');
+  if (boop.textContent !== bText) boop.textContent = bText;
+  boop.hidden = !bText;
 }
 $('#hint').onclick = () => withinReach()?.use(); // on a touch screen, tap the hint
+$('#boop-hint').onclick = () => send('bonk').catch(() => {});
 
 // ---- the frame loop: move our avatar, tell the server, draw ---------------------------------
 
@@ -270,7 +348,7 @@ function loop(t) {
   const dt = Math.min(0.05, (t - lastT) / 1000);
   lastT = t;
   if (state) {
-    const locked = state.mode === 'present'; // seated for the explanation
+    const locked = state.mode === 'present' || minigames.isOpen() || isKoNow(); // seated, playing, or respawning
     const gone = state.players.find((p) => p.id === state.me.id)?.gone; // through the door already
     let dx = 0;
     let dy = 0;
@@ -374,9 +452,22 @@ function renderMe(meView) {
   }
 }
 
+function renderHearts(s) {
+  const box = $('#my-hearts');
+  const show = s.mode === 'free' && s.room === BASE;
+  box.hidden = !show;
+  if (!show) return;
+  const ko = s.me.koUntil && s.me.koUntil > Date.now() + room.skew;
+  const hearts = s.me.hearts ?? MAX_HEARTS;
+  const text = ko ? 'Respawning…' : '♥'.repeat(hearts) + '♡'.repeat(Math.max(0, MAX_HEARTS - hearts));
+  if (box.textContent !== text) box.textContent = text;
+  box.classList.toggle('ko', !!ko);
+}
+
 function render() {
   const s = state;
   renderMe(s.me);
+  renderHearts(s);
   classBar($('#klass'), s.klass);
   $('#emotes [data-e="lost"]').setAttribute('aria-pressed', String(!!s.me.lost));
   $('#hop-btn').hidden = s.mode === 'present';
@@ -389,6 +480,7 @@ function render() {
 
   renderBanner();
   panels.render(s);
+  minigames.render(s);
   sheet.render(s);
   layout();
 }
