@@ -169,13 +169,13 @@ function hashInt(i) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-export function catAt(now, calm, unlocked) {
+export function catAt(now, calm, unlocked, seed = 0) {
   const spots = ROOMS[BASE].catSpots.map(([x, y]) => ({ x, y }));
-  if (calm) return { ...spots[0], pose: 'sleep', flip: false }; // naps through explanations
-  const leg = Math.floor(now / CAT_LEG);
-  const spotOf = (n) => Math.floor(hashInt(n) * spots.length);
+  if (calm) return { ...spots[seed % spots.length], pose: 'sleep', flip: seed % 2 === 1 }; // naps through explanations
+  const leg = Math.floor((now + seed * 1733) / CAT_LEG);
+  const spotOf = (n) => Math.floor(hashInt(n + seed * 37) * spots.length);
   const [from, to] = [spotOf(leg), spotOf(leg + 1)];
-  const walked = Math.min(1, (now % CAT_LEG) / (CAT_LEG / 2));
+  const walked = Math.min(1, ((now + seed * 1733) % CAT_LEG) / (CAT_LEG / 2));
   if (walked < 1 && from !== to) {
     const key = `${from}>${to}|${unlocked.join()}`;
     if (!catRoutes.has(key)) {
@@ -195,7 +195,7 @@ export function catAt(now, calm, unlocked) {
   }
   return {
     ...spots[to],
-    pose: hashInt(leg + 999) < 0.35 ? 'sleep' : 'sit',
-    flip: hashInt(leg + 5) < 0.5,
+    pose: hashInt(leg + seed * 19 + 999) < 0.35 ? 'sleep' : 'sit',
+    flip: hashInt(leg + seed * 13 + 5) < 0.5,
   };
 }

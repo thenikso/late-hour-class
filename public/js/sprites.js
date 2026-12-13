@@ -4,7 +4,7 @@
 // Avatar sheets: 4 columns x 10 rows of 16 x 24 px frames.
 //   rows: idle down, up, left, right · walk down, up, left, right · sit (from behind) · drink
 
-import { AVATAR_NAMES, EMOTE_IDS, HAT_IDS } from './shared/fun.js';
+import { AVATAR_NAMES, EMOTE_IDS, HAT_IDS, CAT_COATS } from './shared/fun.js';
 
 export const FRAME_W = 16;
 export const FRAME_H = 24;
@@ -151,14 +151,139 @@ export function drawEmote(g, id, x, y, size = 12) {
   g.drawImage(emoteSheet, i * 12, 0, 12, 12, x, y, size, size);
 }
 
-/** The class cat with its feet at (x, y); flip = facing left. */
-export function drawCat(g, pose, x, y, flip = false) {
+// Palette-swapped cat sheets, built once per coat from cat.png (keeping the dark outline).
+const catCoats = new Map();
+
+function catSheetFor(coatId = 'ginger') {
+  if (!coatId || coatId === 'ginger' || !catSheet.complete || !catSheet.naturalWidth) return catSheet;
+  if (catCoats.has(coatId)) return catCoats.get(coatId);
+  const def = CAT_COATS.find((c) => c.id === coatId);
+  if (!def) return catSheet;
+
+  const c = document.createElement('canvas');
+  c.width = catSheet.naturalWidth;
+  c.height = catSheet.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(catSheet, 0, 0);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 40) continue;
+    const r = d[i];
+    const gr = d[i + 1];
+    if (r < 50) continue; // keep dark outline & eye pixels
+    const rgb = gr < 90 ? def.stripe : gr < 200 ? def.main : def.belly;
+    d[i] = rgb[0];
+    d[i + 1] = rgb[1];
+    d[i + 2] = rgb[2];
+  }
+  g.putImageData(img, 0, 0);
+  catCoats.set(coatId, c);
+  return c;
+}
+
+/** A cat with its feet at (x, y); flip = facing left; coat selects a palette-swapped fur. */
+export function drawCat(g, pose, x, y, flip = false, coat = 'ginger') {
   if (!catSheet.complete || !catSheet.naturalWidth) return;
+  const sheet = catSheetFor(coat);
   g.save();
   g.translate(Math.round(x), Math.round(y - 16));
   if (flip) g.scale(-1, 1);
-  g.drawImage(catSheet, CAT[pose] * 16, 0, 16, 16, -8, 0, 16, 16);
+  g.drawImage(sheet, (CAT[pose] ?? 0) * 16, 0, 16, 16, -8, 0, 16, 16);
   g.restore();
+}
+
+/** A small canvas showing one cat coat, for the Adopt-a-Cat panel. */
+export function catCanvas(coat = 'ginger', scale = 3, pose = 'sit') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16 * scale;
+  c.className = 'icon';
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  whenReady(catSheet, () => {
+    g.save();
+    g.scale(scale, scale);
+    drawCat(g, pose, 8, 16, false, coat);
+    g.restore();
+  });
+  return c;
+}
+
+/**
+ * Draw a crisp 16-bit break-time toy weapon centred at (x, y) in canvas units.
+ * Used both held beside avatars in free roam, in flight for projectiles, and in the Gear modal.
+ */
+export function drawWeapon(g, id, x, y, flip = false) {
+  const px = (dx, dy, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(dx, dy, w, h);
+  };
+  g.save();
+  g.translate(Math.round(x), Math.round(y));
+  if (flip) g.scale(-1, 1);
+
+  if (id === 'pillow') {
+    px(-5, -4, 10, 8, '#1b1230');
+    px(-4, -3, 8, 6, '#f6f0ff');
+    px(-3, -2, 6, 4, '#ded4f5');
+    px(-4, -3, 2, 1, '#ffffff');
+    px(-5, -4, 2, 2, '#c39bff');
+    px(3, 2, 2, 2, '#c39bff');
+  } else if (id === 'foam') {
+    // Handle & gold crossguard
+    px(-4, 2, 3, 3, '#1b1230');
+    px(-3, 2, 1, 2, '#8a5a2b');
+    px(-5, 0, 5, 2, '#1b1230');
+    px(-4, 0, 3, 1, '#ffcf4a');
+    // Cyan foam blade pointing up-right
+    px(-2, -1, 3, 2, '#1b1230');
+    px(-1, -3, 3, 3, '#1b1230');
+    px(0, -5, 3, 3, '#1b1230');
+    px(1, -6, 3, 3, '#1b1230');
+    px(-1, -1, 2, 1, '#4cb3ff');
+    px(0, -3, 2, 2, '#4cb3ff');
+    px(1, -5, 2, 2, '#8be0ff');
+  } else if (id === 'mallet') {
+    // Wooden handle
+    px(-1, -1, 3, 7, '#1b1230');
+    px(0, 0, 1, 5, '#c9a070');
+    // Chunky red & gold rubber head
+    px(-5, -6, 11, 6, '#1b1230');
+    px(-4, -5, 9, 4, '#ff5d5d');
+    px(-4, -5, 2, 4, '#ffcf4a');
+    px(3, -5, 2, 4, '#ffcf4a');
+    px(-2, -4, 4, 1, '#ff9898');
+  } else if (id === 'plane') {
+    // Folded gold & cream paper airplane pointing right
+    px(-5, -3, 10, 7, '#1b1230');
+    px(-4, -2, 8, 2, '#ffcf4a');
+    px(-3, 0, 7, 2, '#f6f0ff');
+    px(-4, 2, 4, 1, '#d9a42a');
+    px(2, -1, 3, 2, '#ffffff');
+  } else if (id === 'balloon') {
+    // Bouncy mint water balloon with knot & shine
+    px(-1, -5, 3, 2, '#1b1230');
+    px(0, -4, 1, 1, '#5ee08a');
+    px(-4, -3, 9, 8, '#1b1230');
+    px(-3, -2, 7, 6, '#5ee08a');
+    px(-2, -1, 2, 2, '#c9ffe0');
+    px(1, 2, 2, 1, '#2fa862');
+  }
+  g.restore();
+}
+
+/** A small canvas showing one break-time toy weapon, for the Gear modal. */
+export function weaponCanvas(id = 'pillow', scale = 3) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16 * scale;
+  c.className = 'icon';
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.save();
+  g.scale(scale, scale);
+  drawWeapon(g, id, 8, 8, false);
+  g.restore();
+  return c;
 }
 
 /** A room prop (16 x 32) standing with its bottom centre at (x, y). */

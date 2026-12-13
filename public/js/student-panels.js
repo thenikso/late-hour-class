@@ -2,8 +2,8 @@
 // and the trophy shelf.
 
 import { $, h, bump, sound, toast } from './common.js';
-import { avatarCanvas, iconCanvas, trophyCanvas } from './sprites.js';
-import { HATS, hatUnlocked, hatHint } from './shared/fun.js';
+import { avatarCanvas, iconCanvas, trophyCanvas, catCanvas, weaponCanvas } from './sprites.js';
+import { HATS, hatUnlocked, hatHint, CAT_COATS, DRINKS, WEAPONS } from './shared/fun.js';
 
 export function createPanels({ send }) {
   let state = null;
@@ -174,15 +174,144 @@ export function createPanels({ send }) {
     renderTrophies(focus);
   }
 
+  // ---- adopt a cat (free companion that follows you around) -------------------------------
+
+  const cats = panel('cats', renderCats);
+
+  function renderCats() {
+    if (cats.hidden || !state) return;
+    const me = state.me;
+    const input = $('#cat-name');
+    if (document.activeElement !== input && me.cat?.name && !input.value) input.value = me.cat.name;
+    const grid = $('#cat-grid');
+    grid.innerHTML = '';
+    const pick = (coat) => {
+      const name = input.value.trim();
+      send('cat', { coat, name })
+        .then(() => {
+          sound.tune(coat ? 'purr' : 'emote');
+          if (coat) toast(`Adopted ${name || CAT_COATS.find((c) => c.id === coat)?.name}!`);
+        })
+        .catch((e) => toast(e.message));
+    };
+    grid.append(
+      h(
+        'button',
+        { type: 'button', 'aria-pressed': String(!me.cat), onclick: () => pick('') },
+        h('span', { class: 'quiet small' }, 'Lounge'),
+        'No pet',
+      ),
+    );
+    for (const c of CAT_COATS) {
+      const active = me.cat?.coat === c.id;
+      grid.append(
+        h(
+          'button',
+          { type: 'button', 'aria-pressed': String(active), onclick: () => pick(c.id) },
+          catCanvas(c.id, 3, active ? 'walk' : 'sit'),
+          c.name,
+        ),
+      );
+    }
+  }
+
+  // ---- break-time beverage bar (coffee machine + water cooler) ----------------------------
+
+  const drinksEl = $('#drinks');
+  allModals.push(drinksEl);
+  $('#drinks-close').onclick = () => {
+    drinksEl.hidden = true;
+  };
+  drinksEl.addEventListener('click', (e) => {
+    if (e.target === drinksEl) drinksEl.hidden = true;
+  });
+
+  function openDrinks(spot = null) {
+    if (!state || state.mode !== 'free') return;
+    const grid = $('#drink-grid');
+    grid.innerHTML = '';
+    const ordered = spot
+      ? [...DRINKS.filter((d) => d.spot === spot), ...DRINKS.filter((d) => d.spot !== spot)]
+      : DRINKS;
+    for (const d of ordered) {
+      grid.append(
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'drink-btn',
+            onclick: () => {
+              drinksEl.hidden = true;
+              send('drink', { drink: d.id }).catch((e) => toast(e.message));
+            },
+          },
+          h('span', { class: 'drink-swatch', style: `background:${d.color}` }),
+          h('span', {}, d.name),
+          h('span', { class: 'quiet small' }, d.spot === 'coffee' ? 'Hot bar' : 'Cooler'),
+        ),
+      );
+    }
+    drinksEl.hidden = false;
+  }
+
+  // ---- break-time toy weapons (free roam only) --------------------------------------------
+
+  const weapons = panel('weapons', renderWeapons);
+
+  function renderWeapons() {
+    if (weapons.hidden || !state) return;
+    const current = state.me.weapon || 'pillow';
+    const grid = $('#weapon-grid');
+    grid.innerHTML = '';
+    const equip = (id) =>
+      send('weapon', { weapon: id })
+        .then(() => {
+          sound.tune('emote');
+          const w = WEAPONS.find((x) => x.id === id);
+          if (w) toast(`Equipped ${w.name}! Press F in free roam.`);
+        })
+        .catch((e) => toast(e.message));
+
+    for (const w of WEAPONS) {
+      const stats = w.kind === 'ranged' ? 'Ranged · 1 ♥' : w.kind === 'splash' ? 'Splash · 1 ♥' : `${w.damage} ♥ · ${w.reach > 1.8 ? 'Long' : w.reach < 1.5 ? 'Short' : 'Mid'}`;
+      grid.append(
+        h(
+          'button',
+          { type: 'button', 'aria-pressed': String(current === w.id), onclick: () => equip(w.id) },
+          weaponCanvas(w.id, 3),
+          h('b', {}, w.name),
+          h('span', { class: 'hint' }, stats),
+          h('span', { class: 'hint' }, w.desc),
+        ),
+      );
+    }
+  }
+
+  // ---- controls & commands guide ----------------------------------------------------------
+
+  const help = panel('help', () => {});
+  const openHelp = () => {
+    help.hidden = false;
+  };
+
   function render(s) {
     state = s;
     announceNewHats();
     renderHats();
+    renderCats();
+    renderWeapons();
     renderAsks();
+    const breakRoom = s.mode === 'free' && s.room === 'base';
+    $('#weapons-open').hidden = !breakRoom;
+    if (!breakRoom) {
+      drinksEl.hidden = true;
+      weapons.hidden = true;
+    }
+    if (s.mode === 'present') help.hidden = true;
     const count = s.trophies.length;
     $('#trophies-open').hidden = !count;
     $('#trophies-open').textContent = `Trophies (${count})`;
   }
 
-  return { render, openTrophies, openAsks, closeAll };
+  return { render, openTrophies, openAsks, openDrinks, openHelp, closeAll };
 }

@@ -65,7 +65,12 @@ const base = {
     [16, 12],
   ],
   ballHome: { x: 12.5, y: 16.4 }, // where the break-time ball rests
-  coffeeSpot: { x: 1, y: 16.6 }, // where students can press E in free roam to sip coffee
+  coffeeSpot: { x: 1, y: 16.6 }, // coffee bar (hot drinks in free roam)
+  coolerSpot: { x: 2, y: 16.6 }, // water cooler (cold drinks in free roam)
+  pongSpot: { x: 16, y: 16.6 }, // centre of the ping pong table
+  chessSpot: { x: 7.5, y: 16.8 }, // left lounge sofa (2-player chess)
+  connect4Spot: { x: 24.5, y: 16.8 }, // right lounge sofa (Connect Four)
+  arcadeSpot: { x: 10.5, y: 16.4 }, // arcade machine (unlocked at games corner)
 };
 
 // ---- the open floor ----------------------------------------------------------------------

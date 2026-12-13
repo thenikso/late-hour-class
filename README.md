@@ -98,9 +98,10 @@ AI scoring sends the question, the rubric and the answers (as a1, a2…, no name
 ## The fun parts
 
 - **Walking:** arrow keys or WASD, or tap/click the floor and your avatar finds its way there. Furniture is solid: you walk around desks, and you can stand behind or in front of them.
-- **E:** use what is next to you. Sit on a free chair, read a trophy on the sill or upper shelf, go through the open door, grab coffee in free roam, or pet the cat. A hint at the bottom of the screen says what E would do; on a touch screen, tap the hint.
+- **E:** use what is next to you. Sit on a free chair, read a trophy on the sill or upper shelf, go through the open door, pet any cat, or — during free roam in the classroom — play Ping Pong, Chess, Connect Four, or Arcade Snake (once the games corner unlocks), and grab hot or cold drinks at the break bar. A hint at the bottom of the screen says what E would do; on a touch screen, tap the hint.
+- **Break-time chill hearts & toy weapons:** in free roam, students have 3 chill hearts (`♥♥♥`) and can pick a free playful toy in **Weapons** (Pillow, Foam sword, Toy mallet, Paper plane, Water balloon). Press `F` (or tap the bottom hint) to boop, throw or splash — at 0 hearts you take a 3-second breather and respawn near the door; sipping any drink at the break bar restores a heart. Players in a minigame are shielded, nothing costs points, and everything hides and resets the moment class resumes. Click **Controls** (or press `?`) anytime to see every key and command.
 - **Reactions:** six bubbles over your avatar (keys 1–6 or the top bar), and Space to hop. *I'm lost* also tells the teacher, quietly; *Got it* clears it.
-- **Hats:** your own points unlock hats; improving an answer on a retry unlocks the scholar cap.
+- **Hats & Cats:** your own points unlock hats; improving an answer on a retry unlocks the scholar cap. Every student can also adopt a personal cat for free (*Cats* button — 6 coats and a custom name) that follows them around and naps beside their desk during slides, alongside the roaming classroom cats.
 - **Class goal:** everyone's points fill one bar. Each level adds something to the room for all: fairy lights, a cat, an arcade machine and a ball to kick around in breaks, a disco ball at results time, a golden trophy.
 - **Celebrations:** confetti and a tune when everyone has handed in, when the class levels up, and on your own screen for a good answer. Sound is off until you turn it on.
 

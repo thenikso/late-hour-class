@@ -37,6 +37,7 @@ lib/                          Server-only rules and I/O
   questions.js                Question lifecycle, submit gate, pair work, retries, streaks
   desks.js                    Shared desk drafts in written pair work: one pen per desk
   rapid.js                    Rapid rounds: timed lines answered by standing in a zone
+  minigames.js                Break-time minigames: Ping Pong, Chess, Connect Four, Arcade Snake
   scoring.js                  Pure scoring functions (chips x multiplier, retry eligibility)
   views.js                    Role-specific JSON projections (student / teacher / screen)
   checks.js                   Fast non-punitive answer flags (short, unmarked, pasted, similar)
@@ -57,19 +58,21 @@ public/
       things.js               Furniture sprite catalogue and collision boxes
       rooms.js                Room layouts (base, floor, lab), collision and seating
       path.js                 Half-tile A* path-finding (tap-to-walk and the class cat)
-      fun.js                  Emotes, hats, class goal levels, streak/team bonuses
+      fun.js                  Emotes, hats, cats, drinks, chill hearts, class goal levels, bonuses
+      chess.js                Pure chess rules shared by server (validation) and browser (highlights)
       marks.js                Part-mark parser (==①...==) and safe HTML escaping
       util.js                 Tiny pure helpers (isSet, clamp, Fisher-Yates shuffle)
     common.js                 DOM helper h(), SSE client, iframe scaler, Web Audio, confetti
-    sprites.js                Tileset, avatar, hat, emote, cat and trophy sprite drawing
+    sprites.js                Tileset, avatar, hat, emote, cat coats and trophy sprite drawing
     room-shell.js             Cached room backdrop (glass wall, daylight) and cat routes
-    room.js                   Live canvas renderer (avatars, zones, overlays, labels)
+    room.js                   Live canvas renderer (avatars, zones, cats, mini-pong, overlays, labels)
     editors.js                CodeMirror 6 wrappers for prose (live marks) and JS code
     code-bench.js             Spot-the-bug and Web Worker JS sandbox
     qr.js                     Zero-dependency QR code encoder for the projector join link
-    student.js                Student page shell, walking loop, E interactions, HUD
+    minigames.js              Break-time minigame modals (Ping Pong, Chess, Connect Four, Snake)
+    student.js                Student page shell, walking loop, E/F interactions, HUD
     student-sheet.js          Question sheet, early-finisher box, result count-up
-    student-panels.js         Hats, Ask board and trophy shelf modals
+    student-panels.js         Hats, Adopt-a-Cat, Weapons, Controls guide, Beverage bar, Ask board and trophies
     teacher.js                Teacher console shell, slides, players, asks, class goal
     teacher-question.js       1-click micro-checks, live question controls, scoring cards
     screen.js                 Projector view, answer wall, spotlight, finale podium

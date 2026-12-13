@@ -51,6 +51,7 @@ connect(
     },
     onPos: (list) => room.setPositions(list),
     onBall: ([x, y]) => room.setBall(x, y),
+    onPong: (f) => room.setPong(f),
     onFx(ev) {
       room.fx(ev);
       if (ev.t === 'level') bigNews(`Class level ${ev.level}!`, ev.text, { count: 200, ms: 4000 });

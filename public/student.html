@@ -19,19 +19,26 @@
 
     <div class="hud">
       <div class="pill" id="me"></div>
+      <div class="pill hearts-pill" id="my-hearts" title="Break-time chill hearts: grab a drink to heal, press F near someone to boop" hidden></div>
       <div class="pill"><span class="mode-label" id="mode">…</span></div>
       <div class="pill classbar" id="klass"></div>
       <div class="pill emotes" id="emotes" role="group" aria-label="Reactions"></div>
       <div class="grow"></div>
       <button class="btn small" id="asks-open" title="Ask the teacher a question about the lesson">Ask</button>
       <button class="btn small" id="trophies-open" title="What the class has learned so far" hidden>Trophies</button>
+      <button class="btn small" id="cats-open" title="Adopt a cat companion for free">Cats</button>
+      <button class="btn small" id="weapons-open" title="Pick a playful break-time toy weapon (F key)">Weapons</button>
       <button class="btn small" id="hats-open" title="Hats you have unlocked">Hats</button>
+      <button class="btn small" id="help-open" title="See all keys and room commands">Controls</button>
       <button class="btn small" id="sound" title="Sounds on this laptop">Sound off</button>
       <a class="pill" id="open-screen" target="_blank" rel="noopener" title="Open the shared screen in its own tab" hidden>Screen ↗</a>
       <span class="pill quiet" id="conn">connecting…</span>
     </div>
     <div class="banner panel" id="banner" hidden></div>
-    <button class="hint pill" id="hint" hidden></button>
+    <div class="hint-row">
+      <button class="hint pill" id="hint" hidden></button>
+      <button class="hint pill boop-hint" id="boop-hint" hidden></button>
+    </div>
 
     <section class="sheet panel" id="sheet" hidden></section>
 
@@ -54,6 +61,57 @@
         <div class="hat-grid" id="hat-grid"></div>
         <div class="row"><button class="btn" id="hats-close">Back to the room</button></div>
       </div>
+    </div>
+
+    <div class="modal" id="cats" hidden>
+      <div class="panel wardrobe">
+        <h2>Adopt a cat</h2>
+        <p class="quiet small">Free for everyone! Your cat follows you around and naps beside your desk during slides.</p>
+        <div class="row cat-name-row">
+          <input type="text" id="cat-name" maxlength="16" placeholder="Give your cat a name (optional)" autocomplete="off" />
+        </div>
+        <div class="hat-grid" id="cat-grid"></div>
+        <div class="row"><button class="btn" id="cats-close">Back to the room</button></div>
+      </div>
+    </div>
+
+    <div class="modal" id="drinks" hidden>
+      <div class="panel wardrobe">
+        <h2>Break bar</h2>
+        <p class="quiet small">Pick a drink in free roam. Sipping restores 1 chill heart.</p>
+        <div class="drink-grid" id="drink-grid"></div>
+        <div class="row"><button class="btn" id="drinks-close">Back to the room</button></div>
+      </div>
+    </div>
+
+    <div class="modal" id="weapons" hidden>
+      <div class="panel wardrobe">
+        <h2>Break-time weapons</h2>
+        <p class="quiet small">Free playful toys for free roam only (press F or tap the bottom button). Zero points, hidden when class resumes.</p>
+        <div class="hat-grid weapon-grid" id="weapon-grid"></div>
+        <div class="row"><button class="btn" id="weapons-close">Back to the room</button></div>
+      </div>
+    </div>
+
+    <div class="modal" id="help" hidden>
+      <div class="panel wardrobe">
+        <h2>Controls &amp; commands</h2>
+        <p class="quiet small">Everything you can do in the classroom. Break-time games and toys turn off automatically during slides and questions.</p>
+        <dl class="controls-list">
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑↓←→</kbd></dt><dd>Walk around (or click / tap any spot on the floor)</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Use what is next to you: sit on a chair, read a trophy, go through an open door, pet any cat, grab a drink, or play <b>Ping Pong</b>, <b>Chess</b>, <b>Connect 4</b> &amp; <b>Arcade Snake</b></dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Use your break-time toy weapon in free roam (pick one in <b>Weapons</b>). At 0 hearts you take a 3 s breather and respawn; drinks heal +1 heart</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Hop (also the ↑ button in the top bar)</dd></div>
+          <div><dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Quick reactions (6 is <i>I'm lost</i>, sent quietly to the teacher)</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Close any pop-up or leave a minigame table</dd></div>
+          <div><dt><kbd>?</kbd></dt><dd>Open this controls guide</dd></div>
+        </dl>
+        <div class="row"><button class="btn" id="help-close">Got it</button></div>
+      </div>
+    </div>
+
+    <div class="modal" id="minigame" hidden>
+      <div class="panel mg-panel" id="minigame-body"></div>
     </div>
 
     <div class="modal" id="asks" hidden>

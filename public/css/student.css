@@ -107,7 +107,11 @@
 .trophy.focus { border-color: var(--gold); }
 .trophy p { margin: 4px 0 0; }
 .trophy a { color: var(--chips); }
-.hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 26; cursor: pointer; color: var(--gold); font: inherit; }
+.hint-row { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 26; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.hint { cursor: pointer; color: var(--gold); font: inherit; }
+.boop-hint { color: #ff8ad8; }
+.hearts-pill { color: #ff5d5d; letter-spacing: 2px; font-weight: bold; }
+.hearts-pill.ko { color: var(--warn); letter-spacing: 0; font-size: 12px; }
 
 /* ---- code questions and pair work -------------------------------------------------- */
 .pair { color: var(--good); font-size: 13px; margin: 0 0 6px; }
@@ -134,3 +138,161 @@
 /* A shared desk draft: who is here and who has the pen; a dimmer box while a partner writes. */
 .sheet .desk-bar { justify-content: space-between; }
 .sheet .editor.watching { opacity: 0.85; }
+
+/* ---- adopt a cat, beverage bar & break-time minigames ------------------------------- */
+.cat-name-row { margin: 8px 0 4px; }
+.cat-name-row input { width: 100%; }
+.drink-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+.drink-btn {
+  background: var(--bg2);
+  border: 2px solid transparent;
+  border-radius: 6px;
+  padding: 10px 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.drink-btn:hover { border-color: var(--gold); background: #3b2e6b; }
+.drink-btn .quiet { margin-left: auto; }
+.drink-swatch { width: 14px; height: 14px; border-radius: 3px; border: 2px solid #0b0716; flex: none; }
+
+.mg-panel { width: min(540px, 100%); max-height: 94vh; overflow: auto; }
+.mg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mg-head h2 { margin: 0; color: var(--gold); }
+.mg-score { font-weight: bold; color: var(--ink); }
+.mg-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.mg-controls .grow { flex: 1; }
+
+.pong-canvas {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: 8px auto;
+  border: 3px solid #45367a;
+  border-radius: 4px;
+  image-rendering: pixelated;
+  touch-action: none;
+  background: #120d22;
+}
+
+/* Chess */
+.chess-board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: min(384px, calc(100vw - 64px));
+  aspect-ratio: 1;
+  margin: 6px auto;
+  border: 3px solid #45367a;
+}
+.chess-sq {
+  position: relative;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: clamp(20px, 5vw, 30px);
+  line-height: 1;
+  font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', serif;
+}
+.chess-sq.light { background: #d6c8f2; }
+.chess-sq.dark { background: #604c98; }
+.chess-sq.last { box-shadow: inset 0 0 0 3px rgba(255, 207, 74, 0.75); }
+.chess-sq.sel { background: #ffcf4a; }
+.chess-sq.check { background: #d94646; }
+.chess-sq.dot::after {
+  content: '';
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(11, 7, 22, 0.45);
+}
+.chess-sq.cap::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 3px solid rgba(255, 93, 93, 0.9);
+  border-radius: 50%;
+}
+.chess-sq .piece.w { color: #fffdf5; text-shadow: 0 1px 0 #1b1230, 0 -1px 0 #1b1230, 1px 0 0 #1b1230, -1px 0 0 #1b1230; }
+.chess-sq .piece.b { color: #160e2a; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45); }
+.chess-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(384px, calc(100vw - 64px));
+  margin: 4px auto;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--bg2);
+  border: 2px solid transparent;
+  font-size: 13px;
+}
+.chess-bar.turn { border-color: var(--gold); }
+.chess-bar .swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #0b0716; flex: none; }
+.chess-bar .swatch.w { background: #f6f0ff; }
+.chess-bar .swatch.b { background: #1b1230; }
+.chess-bar .grow { flex: 1; }
+.chess-caps { font-size: 14px; letter-spacing: -1px; font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', serif; }
+.chess-clock { font-weight: bold; color: var(--gold); }
+.promo-bar { justify-content: center; }
+
+/* Connect Four */
+.c4-board {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  width: min(364px, calc(100vw - 64px));
+  margin: 8px auto;
+  padding: 8px;
+  background: #2f3b8c;
+  border: 3px solid #1b1230;
+  border-radius: 6px;
+}
+.c4-cell {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #1b1230;
+  background: #120d22;
+  cursor: pointer;
+  padding: 0;
+}
+.c4-cell:not(:disabled):hover { border-color: var(--gold); }
+.c4-cell:disabled { cursor: default; }
+.c4-cell.r { background: #ff5d5d; }
+.c4-cell.y { background: #ffcf4a; }
+.c4-cell.last { box-shadow: inset 0 0 0 3px #ffffff; }
+.c4-cell.win { box-shadow: 0 0 0 3px #5ee08a, inset 0 0 0 3px #ffffff; }
+
+/* Arcade Snake */
+.snake-pad { display: none; flex-direction: column; align-items: center; gap: 4px; margin-top: 6px; }
+.snake-pad-mid { display: flex; gap: 4px; }
+.snake-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+
+/* Weapons & controls guide */
+.weapon-grid button { padding: 10px 6px; }
+.controls-list { display: grid; gap: 8px; margin: 10px 0 0; }
+.controls-list > div { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: baseline; background: var(--bg2); border-radius: 6px; padding: 8px 10px; }
+.controls-list dt { font-weight: bold; color: var(--gold); font-size: 12px; }
+.controls-list dd { margin: 0; font-size: 13px; }
+.controls-list kbd {
+  display: inline-block;
+  background: #120d22;
+  border: 2px solid #45367a;
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-right: 3px;
+  color: var(--gold);
+  font: inherit;
+}
+
+@media (max-width: 999px) {
+  .snake-pad { display: flex; }
+  .drink-grid { grid-template-columns: 1fr; }
+  .controls-list > div { grid-template-columns: 1fr; gap: 4px; }
+}

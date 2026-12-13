@@ -51,7 +51,7 @@ export async function post(path, body = {}) {
 }
 
 /** Live connection: full state on every change, positions ten times a second. */
-export function connect(query, { onState, onPos, onGone, onStatus, onFx, onBall, onDesk }) {
+export function connect(query, { onState, onPos, onGone, onStatus, onFx, onBall, onDesk, onPong }) {
   let es;
   let dead = false;
   const open = () => {
@@ -61,6 +61,7 @@ export function connect(query, { onState, onPos, onGone, onStatus, onFx, onBall,
     es.addEventListener('fx', (e) => onFx && onFx(JSON.parse(e.data)));
     es.addEventListener('ball', (e) => onBall && onBall(JSON.parse(e.data)));
     es.addEventListener('desk', (e) => onDesk && onDesk(JSON.parse(e.data)));
+    es.addEventListener('pong', (e) => onPong && onPong(JSON.parse(e.data)));
     es.addEventListener('kicked', () => {
       dead = true;
       es.close();
@@ -201,6 +202,11 @@ const TUNES = {
   level: [[0, 0], [5, 110], [9, 220], [12, 330], [17, 440], [24, 600]],
   finale: [[0, 0], [0, 150], [0, 300], [7, 450], [5, 700], [7, 850], [12, 1000]],
   timeup: [[12, 0], [7, 160]],
+  bonk: [[4, 0], [0, 65]],
+  ko: [[7, 0], [4, 90], [0, 180]],
+  respawn: [[0, 0], [4, 70], [7, 140], [12, 210]],
+  purr: [[5, 0], [9, 80]],
+  drink: [[2, 0], [6, 70], [10, 140]],
 };
 sound.tune = function (name) {
   for (const [step, at] of TUNES[name] || []) {
